@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Geo-Bird: Stone Migration</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #111; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        #game-container { position: relative; width: 100vw; height: 100vh; }
+        canvas { display: block; background: linear-gradient(#4facfe, #00f2fe); }
+        
+        /* UI Elements */
+        #ui-layer {
+            position: absolute; top: 20px; left: 20px; color: white;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5); pointer-events: none;
+        }
+        #level-indicator { font-size: 24px; font-weight: bold; margin-bottom: 5px; }
+        #progress-bar { width: 200px; height: 10px; background: rgba(255,255,255,0.3); border-radius: 5px; overflow: hidden; }
+        #progress-fill { width: 0%; height: 100%; background: #fff; transition: width 0.3s; }
+        
+        #start-screen {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            text-align: center; color: white; background: rgba(0,0,0,0.7);
+            padding: 30px; border-radius: 15px; border: 2px solid #fff;
+        }
+        button { 
+            padding: 10px 25px; font-size: 18px; cursor: pointer; 
+            background: #fff; border: none; border-radius: 5px; font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="ui-layer">
+        <div id="level-indicator">Level 1: Green Valley</div>
+        <div id="progress-bar"><div id="progress-fill"></div></div>
+        <div id="score">Score: 0</div>
+    </div>
+
+    <div id="start-screen">
+        <h1>GEO-BIRD</h1>
+        <p>Fly through the ancient stone pillars.</p>
+        <button onclick="startGame()">START FLIGHT</button>
+    </div>
+    
+    <canvas id="gameCanvas"></canvas>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const progFill = document.getElementById('progress-fill');
+const lvlText = document.getElementById('level-indicator');
+
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+// Game State
+let bird = { x: 50, y: 300, velocity: 0, width: 50, height: 35 };
+let gravity = 0.4;
+let jump = -7;
+let pipes = [];
+let frame = 0;
+let score = 0;
+let level = 1;
+let gameRunning = false;
+let distanceToNextLevel = 10; // Pipes to pass
+
+// Level Configurations
+const levels = {
+    1: { name: "Green Valley", color: "#4facfe", pipeColor: "#4a3728", gap: 250, speed: 3 },
+    2: { name: "Red Canyon", color: "#ff9a9e", pipeColor: "#800000", gap: 220, speed: 4 },
+    3: { name: "Misty Peaks", color: "#a1887f", pipeColor: "#2c3e50", gap: 190, speed: 5 },
+    4: { name: "Deep Night", color: "#243949", pipeColor: "#000000", gap: 170, speed: 6 },
+    5: { name: "The Void", color: "#000000", pipeColor: "#ffffff", gap: 150, speed: 8 }
+};
+
+// Controls
+window.addEventListener('keydown', (e) => { if(e.code === 'Space') birdJump(); });
+window.addEventListener('touchstart', birdJump);
+
+function birdJump() {
+    if(!gameRunning) return;
+    bird.velocity = jump;
+}
+
+function startGame() {
+    document.getElementById('start-screen').style.display = 'none';
+    resetGame();
+    gameRunning = true;
+    animate();
+}
+
+function resetGame() {
+    bird.y = 300; bird.velocity = 0;
+    pipes = []; score = 0; level = 1;
+    updateUI();
+}
+
+function updateUI() {
+    lvlText.innerText = `Level ${level}: ${levels[level].name}`;
+    document.getElementById('score').innerText = `Score: ${score}`;
+    canvas.style.background = levels[level].color;
+}
+
+function spawnPipe() {
+    let minPipeHeight = 50;
+    let spacing = levels[level].gap;
+    let range = canvas.height - spacing - (minPipeHeight * 2);
+    let topPipeHeight = Math.floor(Math.random() * range) + minPipeHeight;
+    
+    pipes.push({
+        x: canvas.width,
+        top: topPipeHeight,
+        bottom: canvas.height - topPipeHeight - spacing,
+        passed: false
+    });
+}
+
+function animate() {
+    if(!gameRunning) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Bird Physics
+    bird.velocity += gravity;
+    bird.y += bird.velocity;
+
+    // Draw Bird (Simulating a real bird photo with a placeholder)
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(bird.x, bird.y, bird.width, bird.height); 
+    ctx.fillStyle = "#000";
+    ctx.fillText("🦅", bird.x + 10, bird.y + 25); // Using emoji for "real bird" vibe
+
+    // Pipe Logic
+    if(frame % 100 === 0) spawnPipe();
+
+    pipes.forEach((pipe, index) => {
+        pipe.x -= levels[level].speed;
+
+        // Draw Pipes (Stone Style)
+        ctx.fillStyle = levels[level].pipeColor;
+        ctx.fillRect(pipe.x, 0, 60, pipe.top); // Top
+        ctx.fillRect(pipe.x, canvas.height - pipe.bottom, 60, pipe.bottom); // Bottom
+
+        // Collision
+        if (bird.x < pipe.x + 60 && bird.x + bird.width > pipe.x &&
+            (bird.y < pipe.y || bird.y < pipe.top || bird.y + bird.height > canvas.height - pipe.bottom)) {
+            gameOver();
+        }
+
+        // Score & Level Up
+        if(!pipe.passed && pipe.x < bird.x) {
+            pipe.passed = true;
+            score++;
+            updateUI();
+            
+            // Leveling Logic
+            let progress = (score % distanceToNextLevel) / distanceToNextLevel;
+            progFill.style.width = (progress * 100) + "%";
+
+            if(score > 0 && score % distanceToNextLevel === 0 && level < 5) {
+                level++;
+                updateUI();
+            }
+        }
+    });
+
+    // Remove old pipes
+    pipes = pipes.filter(p => p.x > -100);
+
+    // Bounds check
+    if(bird.y > canvas.height || bird.y < 0) gameOver();
+
+    frame++;
+    requestAnimationFrame(animate);
+}
+
+function gameOver() {
+    gameRunning = false;
+    document.getElementById('start-screen').style.display = 'block';
+    document.getElementById('start-screen').innerHTML = `<h1>CRASHED!</h1><p>Reached Level ${level}<br>Score: ${score}</p><button onclick="location.reload()">TRY AGAIN</button>`;
+}
+</script>
+</body>
+</html>
